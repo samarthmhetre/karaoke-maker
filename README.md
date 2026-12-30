@@ -4,6 +4,8 @@ A website that takes the singer out of a song and changes its scale, all in the 
 
 **With a video or song file:** remove the voice with AI, change the scale on a piano keyboard, change the speed, keep some of the voice as a guide, and save an MP3. Files never leave the device.
 
+**With a direct link to a song file:** the same, for free-to-use files on sites that allow other pages to load them, such as Wikimedia Commons.
+
 **With a YouTube link:** play the video in YouTube's official player, change its speed, repeat a line, or search for a karaoke version. Voice removal and scale change need a file, because YouTube's player gives a page no audio.
 
 ## Put it online with GitHub Pages

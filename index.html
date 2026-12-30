@@ -29,6 +29,10 @@ header{display:grid;gap:8px;margin-bottom:20px}
 #drop .pick{background:var(--gold);color:var(--black);font-weight:700;border-radius:10px;padding:11px 22px}
 #file{position:absolute;opacity:0;width:1px;height:1px}
 #file:focus-visible+#drop{outline:3px solid var(--gold);outline-offset:3px}
+#link-form{margin-top:18px}
+#link-form label{display:block;font-weight:700;margin-bottom:4px}
+#link-form div{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:6px}
+#link{flex:1 1 200px;min-height:46px;border:0;border-radius:10px;padding:0 14px;font:16px Mukta,system-ui,sans-serif;background:var(--ivory);color:var(--black)}
 #mode{display:flex;flex-wrap:wrap;gap:4px 22px;border:0;padding:0;margin:12px 0 0}
 #mode label{display:flex;align-items:center;gap:9px;min-height:44px}
 #mode input{width:20px;height:20px;accent-color:var(--gold)}
@@ -66,6 +70,7 @@ header{display:grid;gap:8px;margin-bottom:20px}
 <section id="start">
 <input type="file" id="file" accept="video/*,audio/*,.mkv,.m4a,.mp3,.wav,.flac,.ogg">
 <label id="drop" for="file"><b>Choose a video or song</b><span class="pick">Browse files</span><span class="soft">MP4, MOV, WebM, MP3, M4A or WAV, up to 15 minutes</span></label>
+<form id="link-form"><label for="link">Or paste a direct link to a song file</label><div><input id="link" inputmode="url" autocomplete="off" placeholder="https://…/song.mp3"><button id="link-go">Use link</button></div><p class="soft">For music you’re free to use, such as Creative Commons songs on Wikimedia Commons. The link must open the file itself.</p></form>
 <fieldset id="mode"><label><input type="radio" name="mode" id="mode-ai" checked>AI removal, best quality</label><label><input type="radio" name="mode" id="mode-quick">Quick removal, rougher</label></fieldset>
 </section>
 <p id="msg" role="alert" hidden></p>
@@ -304,7 +309,7 @@ $('file').onchange = e => { const f = e.target.files[0]; if (f) open(f); e.targe
 addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
 addEventListener('dragleave', () => $('drop').classList.remove('over'));
 addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) open(f); else fail('Links can’t be used here. Add the video or song file itself.'); });
-addEventListener('paste', e => { if (/youtu\.?be/.test(e.clipboardData?.getData('text') || '')) { if (e.target.id === 'yt-url') return; tab(true); $('yt-url').value = e.clipboardData.getData('text').trim(); $('yt-form').requestSubmit(); e.preventDefault(); } });
+addEventListener('paste', e => { if (/youtu\.?be/.test(e.clipboardData?.getData('text') || '')) { if (e.target.matches('input')) return; tab(true); $('yt-url').value = e.clipboardData.getData('text').trim(); $('yt-form').requestSubmit(); e.preventDefault(); } });
 $('again').onclick = () => { job++; if (playing) pause(); worker?.terminate(); busy = false; song = null; semi = 0; show('now', false); show('controls', false); show('start', true); fail(); paintScale(); };
 $('play').onclick = () => playing ? pause() : play();
 $('seek').oninput = e => seek(+e.target.value);
@@ -328,6 +333,31 @@ $('mp3').onclick = async () => {
 };
 /* While an MP3 is being made, settings are frozen so the file matches what is on screen. */
 new MutationObserver(() => { for (const id of ['tempo', 'reset']) $(id).disabled = busy; $('vox').disabled = busy || !song?.inst; if (busy) $('scale').inert = true; else $('scale').inert = false; }).observe($('mp3'), { attributes: true });
+
+/* ---------- direct link to a song file ---------- */
+$('link-form').onsubmit = async e => {
+  e.preventDefault(); fail();
+  let u; try { u = new URL($('link').value.trim()); } catch { return fail('Paste a full link that starts with https://'); }
+  if (/(^|\.)(youtube\.com|youtu\.be)$/.test(u.hostname)) return fail('YouTube videos can only be played, not turned into karaoke. Use the YouTube link tab to play it, or add the song’s file.');
+  if (u.protocol !== 'https:') return fail('The link must start with https://');
+  const go = $('link-go'), me = ++job; go.disabled = true; go.textContent = 'Getting song…';
+  try {
+    const res = await fetch(u, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!res.ok) throw new Error('missing');
+    if (/^text\/|json/.test(res.headers.get('content-type') || '')) throw new Error('page');
+    const total = +res.headers.get('content-length') || 0, rd = res.body.getReader(), parts = []; let size = 0;
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      parts.push(value); size += value.length;
+      if (size > 600 * 1048576 || me !== job) { rd.cancel(); throw new Error(me === job ? 'big' : 'stale'); }
+      go.textContent = total ? 'Getting song… ' + Math.min(100, Math.round(size / total * 100)) + '%' : 'Getting song… ' + (size / 1048576).toFixed(1) + ' MB';
+    }
+    let name = u.pathname.split('/').pop() || 'Song'; try { name = decodeURIComponent(name); } catch {}
+    open(new File(parts, name.replace(/_/g, ' '), { type: res.headers.get('content-type') || '' }));
+  } catch (x) {
+    if (x.message !== 'stale') fail({ missing: 'There’s no file at that link.', page: 'That link opens a web page, not a song file. Look for the file’s own download link.', big: 'This file is over 600 MB. Try a shorter one.' }[x.message] || 'That website doesn’t let other pages load its files. Download the song there, then add the file here.');
+  } finally { go.disabled = false; go.textContent = 'Use link'; }
+};
 
 /* ---------- YouTube, through its official embedded player ---------- */
 let yt = null, api = null, a = null, z = null;

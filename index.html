@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Karaoke maker</title>
+<meta name="claude:search" content="A karaoke track maker and vocal remover. Add a video or song file and an AI model running in the browser takes out the singer. Change the scale (key) on a piano keyboard, change the tempo, bring some vocals back as a guide, and save the result as an MP3. YouTube links play in the official YouTube player with speed and line-loop controls. Maroon harmonium look with ivory keys and marigold accents.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700&family=Yatra+One&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#5a1220;--deep:#3d0a15;--ink:#fff4e0;--soft:#efc9b8;--gold:#ffb627;--ivory:#fff8ea;--black:#1c0f10}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Mukta,system-ui,sans-serif;overflow-x:clip}
+h1{font:400 clamp(34px,7vw,50px)/1.05 "Yatra One",Georgia,serif;margin:0}
+h2{font-size:18px;font-weight:700;margin:0}
+p{margin:0}
+main,footer{max-width:900px;margin:auto;padding:24px max(16px,3vw)}
+button,select{font:600 16px/1.2 Mukta,system-ui,sans-serif;min-height:46px;border-radius:10px;border:0;padding:0 18px;color:var(--ink);background:var(--deep);cursor:pointer}
+button.main{background:var(--gold);color:var(--black)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--gold);cursor:pointer}
+.soft{color:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<style>
+header{display:grid;gap:8px;margin-bottom:20px}
+#drop{display:grid;justify-items:center;align-content:center;gap:10px;text-align:center;padding:30px 18px;min-height:210px;background:var(--deep);border:2px dashed var(--gold);border-radius:16px;cursor:pointer}
+#drop.over{background:#701a2b}
+#drop b{font-size:21px;line-height:1.25}
+#drop .pick{background:var(--gold);color:var(--black);font-weight:700;border-radius:10px;padding:11px 22px}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#file:focus-visible+#drop{outline:3px solid var(--gold);outline-offset:3px}
+#mode{display:flex;flex-wrap:wrap;gap:4px 22px;border:0;padding:0;margin:12px 0 0}
+#mode label{display:flex;align-items:center;gap:9px;min-height:44px}
+#mode input{width:20px;height:20px;accent-color:var(--gold)}
+#msg,#yt-msg{margin-top:14px;padding:12px 16px;border-radius:10px;background:var(--ivory);color:#7a0f1f;font-weight:600}
+</style>
+<header><h1>Karaoke maker</h1><p class="soft">Add a video or song. Get the music without the singer, in the scale you sing in.</p></header>
+<style>
+#tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:16px;background:var(--deep);padding:6px;border-radius:14px}
+#tabs [aria-pressed=true]{background:var(--ivory);color:var(--black)}
+#yt{display:grid;gap:16px}
+#yt form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+#yt form div{flex:1 1 240px}
+#yt label{display:block;font-weight:700;margin-bottom:4px}
+#yt input{width:100%;min-height:46px;border:0;border-radius:10px;padding:0 14px;font:16px Mukta,system-ui,sans-serif;background:var(--ivory);color:var(--black)}
+#frame{aspect-ratio:16/9;min-height:200px;width:100%;background:#000;border-radius:12px;overflow:hidden}
+#frame iframe,#player{width:100%;height:100%;border:0;display:block}
+#yt-tools{display:grid;gap:12px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.row b{flex:0 0 100%}
+.row [aria-pressed=true]{background:var(--gold);color:var(--black)}
+</style>
+<nav id="tabs" aria-label="Song source"><button id="tab-file" aria-pressed="true">Video or song file</button><button id="tab-yt" aria-pressed="false">YouTube link</button></nav>
+<section id="yt" hidden>
+<form id="yt-form"><div><label for="yt-url">YouTube link</label><input id="yt-url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…"></div><button class="main">Play video</button></form>
+<form id="yt-find"><div><label for="yt-q">Find a karaoke version on YouTube</label><input id="yt-q" autocomplete="off" placeholder="Song name"></div><button>Search YouTube</button></form>
+<p id="yt-msg" role="alert" hidden></p>
+<div id="frame" hidden><div id="player"></div></div>
+<div id="yt-tools" hidden>
+<div class="row" id="rates"><b>Speed</b></div>
+<div class="row"><b>Repeat a line</b><button id="loop-a">Set start</button><button id="loop-b" disabled>Set end</button><button id="loop-x" disabled>Stop repeating</button><span id="loop-t" role="status"></span></div>
+</div>
+<p class="soft">YouTube videos play as they are. To remove the singer or change the scale, use the song’s file in the other tab.</p>
+</section>
+<div id="filepane">
+<section id="start">
+<input type="file" id="file" accept="video/*,audio/*,.mkv,.m4a,.mp3,.wav,.flac,.ogg">
+<label id="drop" for="file"><b>Choose a video or song</b><span class="pick">Browse files</span><span class="soft">MP4, MOV, WebM, MP3, M4A or WAV, up to 15 minutes</span></label>
+<fieldset id="mode"><label><input type="radio" name="mode" id="mode-ai" checked>AI removal, best quality</label><label><input type="radio" name="mode" id="mode-quick">Quick removal, rougher</label></fieldset>
+</section>
+<p id="msg" role="alert" hidden></p>
+
+<style>
+#now{display:grid;gap:14px}
+#now .top{display:flex;gap:12px;justify-content:space-between;align-items:center}
+#name{font-size:20px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#again{flex:none}
+video{width:100%;max-height:46vh;background:#000;border-radius:12px;display:block}
+#work{background:var(--deep);border-radius:12px;padding:14px 16px}
+#bar{height:10px;border-radius:5px;background:#7a2435;margin:8px 0;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
+#wave{position:relative;height:76px}
+#wave canvas{position:absolute;inset:0;width:100%;height:100%}
+#seek{position:absolute;inset:0;height:100%;opacity:0}
+#wave:focus-within{outline:3px solid var(--gold);outline-offset:3px;border-radius:6px}
+.play{display:flex;align-items:center;gap:14px}
+#play{min-width:120px;min-height:54px;font-size:18px}
+#time{font-variant-numeric:tabular-nums}
+</style>
+<section id="now" hidden>
+<div class="top"><p id="name"></p><button id="again">New song</button></div>
+<video id="video" muted playsinline hidden></video>
+<div id="work" role="status"><b id="stage"></b><div id="bar"><i></i></div><span id="hint" class="soft"></span></div>
+<div id="wave"><canvas></canvas><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Position in song"></div>
+<div class="play"><button id="play" class="main">Play</button><span id="time">0:00 / 0:00</span></div>
+</section>
+
+<style>
+#scale{margin-top:26px}
+.read{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:14px}
+#key{font:400 clamp(32px,8vw,46px)/1.1 "Yatra One",Georgia,serif}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:52px;padding:0;font-size:24px}
+#semi{min-width:92px;text-align:center;font-weight:700}
+#keys{position:relative;height:clamp(170px,34vw,250px);display:flex;gap:3px;background:var(--black);padding:0 3px 3px;border-top:10px solid var(--gold);border-radius:4px 4px 12px 12px;touch-action:manipulation}
+#keys button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 10px;line-height:1.15;font-size:17px}
+#keys small{text-align:center;font-size:13px;font-weight:400}
+.w{flex:1;height:100%;background:var(--ivory);color:var(--black);border-radius:0 0 8px 8px}
+#keys .b{position:absolute;top:0;width:10%;height:60%;background:var(--black);color:var(--ivory);border-radius:0 0 7px 7px;transform:translateX(-50%);box-shadow:0 3px 0 #000}
+#keys .orig::before{content:"";width:12px;height:12px;border-radius:50%;background:#c4283c;margin-bottom:6px}
+#keys .on{background:var(--gold);color:var(--black)}
+#keys:has(:disabled) button{opacity:1}
+.orignote{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
+.orignote i{width:12px;height:12px;border-radius:50%;background:#e8485c}
+</style>
+<section id="scale">
+<div class="read"><div><h2>Scale</h2><p id="key" aria-live="polite">Pick a song first</p></div>
+<div class="step"><button id="down" aria-label="One semitone lower">−</button><span id="semi">Original</span><button id="up" aria-label="One semitone higher">+</button></div></div>
+<div id="keys" role="group" aria-label="Choose the new scale"></div>
+<div class="orignote" id="orignote" hidden><i></i><label for="orig">Song’s own scale, my best guess</label><select id="orig"></select></div>
+</section>
+
+<style>
+.mix{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px 36px;margin-top:26px}
+.mix label{display:flex;justify-content:space-between;font-weight:700}
+#save{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:22px}
+</style>
+<section id="controls" hidden>
+<div class="mix">
+<div><label for="vox">Singer’s voice <output id="vox-out">Off</output></label><input type="range" id="vox" min="0" max="100" step="5" value="0" disabled></div>
+<div><label for="tempo">Speed <output id="tempo-out">100%</output></label><input type="range" id="tempo" min="50" max="150" step="5" value="100"></div>
+</div>
+<div id="save"><button id="mp3" class="main" disabled>Make MP3</button><button id="reset">Reset scale and speed</button><span id="save-note" class="soft" role="status"></span></div>
+</section>
+</div>
+</main>
+<footer class="soft">
+<style>footer{display:grid;gap:14px;border-top:1px solid #86303f;margin-top:16px}footer h2{color:var(--ink)}footer p{max-width:66ch}footer a{color:var(--gold)}</style>
+<p>Your files stay on this device; nothing is uploaded. Built with Spleeter by Deezer, ONNX Runtime, Signalsmith Stretch and the <a href="https://lame.sourceforge.io" target="_blank" rel="noopener">LAME</a> encoder (lamejs).</p>
+</footer>
+<script src="lib/stretch.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const NOTES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const SUR = ['Safed 1','Kali 1','Safed 2','Kali 2','Safed 3','Safed 4','Kali 3','Safed 5','Kali 4','Safed 6','Kali 5','Safed 7'];
+const BLACK = { 1: 1, 3: 2, 6: 4, 8: 5, 10: 6 };
+const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const show = (id, on) => $(id).hidden = !on;
+
+let ctx, node, worker, song = null, job = 0;
+let pos = 0, playing = false, semi = 0, rate = 1, lat = 0.12, busy = false, mp3 = null;
+const video = $('video');
+
+$('keys').innerHTML = NOTES.map((n, i) => i in BLACK
+  ? `<button class="b" data-n="${i}" style="left:${BLACK[i] / 7 * 100}%"><span>${n}</span></button>`
+  : `<button class="w" data-n="${i}"><span>${n}</span><small>${SUR[i].replace(" ", "<br>")}</small></button>`).join('');
+document.querySelectorAll('#keys button').forEach(b => b.setAttribute('aria-label', NOTES[b.dataset.n] + ', ' + SUR[b.dataset.n]));
+$('orig').innerHTML = [0, 1].map(m => NOTES.map((n, i) => `<option value="${i + 12 * m}">${n} ${m ? 'minor' : 'major'}</option>`).join('')).join('');
+
+const fail = t => { $('msg').textContent = t || ''; show('msg', !!t); };
+const progress = (stage, done, hint) => { $('stage').textContent = stage; $('bar').firstElementChild.style.width = done * 100 + '%'; $('hint').textContent = hint || ''; };
+
+function paintScale() {
+  const k = song?.key, ready = !!song;
+  $('semi').textContent = semi ? (semi > 0 ? '+' : '−') + Math.abs(semi) + ' semitone' + (Math.abs(semi) > 1 ? 's' : '') : 'Original';
+  $('down').disabled = !ready || semi <= -12; $('up').disabled = !ready || semi >= 12;
+  const now = k ? ((k.tonic + semi) % 12 + 12) % 12 : -1;
+  $('key').textContent = k ? `${NOTES[now]} ${k.minor ? 'minor' : 'major'} · ${SUR[now]}` : ready ? 'Finding the scale…' : 'Pick a song first';
+  document.querySelectorAll('#keys button').forEach(b => {
+    b.disabled = !k; b.classList.toggle('on', +b.dataset.n === now); b.classList.toggle('orig', !!k && +b.dataset.n === k.tonic);
+    b.setAttribute('aria-pressed', +b.dataset.n === now);
+  });
+  show('orignote', !!k); if (k) $('orig').value = k.tonic + 12 * k.minor;
+}
+function dropMp3() { mp3 = null; if (!busy) { $('mp3').textContent = 'Make MP3'; $('save-note').textContent = ''; } }
+function setSemi(s) { semi = Math.max(-12, Math.min(12, s)); node?.schedule({ semitones: semi }); dropMp3(); paintScale(); }
+
+/* ---------- playback ---------- */
+function mixed() {
+  const g = song.inst ? $('vox').value / 100 : 1;
+  return song.orig.map((o, c) => {
+    if (!song.inst || g === 1) return o.slice();
+    const a = song.inst[c], out = new Float32Array(o.length);
+    for (let i = 0; i < o.length; i++) out[i] = a[i] + g * (o[i] - a[i]);
+    return out;
+  });
+}
+async function loadMix() { const m = mixed(); node.dropBuffers(); await node.addBuffers(m, m.map(b => b.buffer)); }
+async function play() {
+  await ctx.resume();
+  if (pos >= song.dur - 0.1) pos = 0;
+  playing = true; $('play').textContent = 'Pause';
+  node.schedule({ active: true, input: pos, rate, semitones: semi });
+  if (song.video) { video.currentTime = pos; video.playbackRate = rate; video.play().catch(() => {}); }
+}
+function pause() { playing = false; $('play').textContent = 'Play'; node?.schedule({ active: false }); video.pause(); }
+function seek(t) { pos = t; if (playing) play(); else if (song.video) video.currentTime = t; draw(); }
+function tick(t) {
+  if (!playing) return;
+  pos = Math.max(0, Math.min(song.dur, t - lat));
+  if (song.video && Math.abs(video.currentTime - pos) > 0.2 && !video.seeking) video.currentTime = pos;
+  if (pos >= song.dur - 0.06) { pause(); pos = 0; if (song.video) video.currentTime = 0; }
+  draw();
+}
+
+/* ---------- waveform ---------- */
+const cv = document.querySelector('#wave canvas');
+function draw() {
+  if (!song) return;
+  const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  const n = Math.floor(w / 5), P = song.peaks;
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(3, P[Math.floor(i / n * P.length)] * (h - 4));
+    g.fillStyle = i / n < pos / song.dur ? '#ffb627' : '#b5616b'; g.fillRect(i * 5, (h - a) / 2, 3, a);
+  }
+  $('time').textContent = fmt(pos) + ' / ' + fmt(song.dur);
+  if (document.activeElement !== $('seek') || playing) $('seek').value = pos;
+}
+function peaks(ch) {
+  const n = 400, s = ch.length / n, p = [];
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = Math.floor(i * s); j < (i + 1) * s; j += 8) m = Math.max(m, Math.abs(ch[j] || 0)); p.push(m); }
+  const top = Math.max(...p, 1e-4); return p.map(v => v / top);
+}
+const ro = new ResizeObserver(draw); ro.observe(cv);
+
+/* ---------- loading and separating ---------- */
+function startWorker() {
+  worker?.terminate(); worker = new Worker('worker.js');
+  worker.onmessage = ({ data: d }) => onWork(d);
+  worker.onerror = e => { e.preventDefault(); onWork({ type: 'error', during: busy ? 'mp3' : 'split', message: e.message }); };
+}
+function split(quick) {
+  song.quick = quick; startWorker();
+  progress(quick ? 'Removing the voice…' : 'Getting the AI voice remover…', 0, 'You can already play the song and try scales.');
+  const [L, R] = song.orig.map(b => b.slice());
+  worker.postMessage({ type: 'split', L, R, quick }, [L.buffer, R.buffer]);
+}
+async function onWork(d) {
+  if (d.type === 'progress') {
+    const pc = Math.round(d.done * 100) + '%';
+    if (d.stage === 'load') progress('Getting the AI voice remover… ' + pc, d.done, 'About 50 MB. You can already play the song and try scales.');
+    if (d.stage === 'split') progress('Taking out the voice… ' + pc, d.done, d.done < 1 ? `About ${d.left < 60 ? Math.ceil(d.left) + ' seconds' : Math.ceil(d.left / 60) + ' minutes'} left. Keep this page open.` : '');
+    if (d.stage === 'mp3') $('mp3').textContent = 'Making MP3… ' + pc;
+  } else if (d.type === 'key') { song.key = { tonic: d.tonic, minor: d.minor }; paintScale(); }
+  else if (d.type === 'split') {
+    song.inst = [d.L, d.R]; show('work', false); $('vox').disabled = $('mp3').disabled = false; dropMp3(); await loadMix();
+    if (song.quick && song.mono) fail('This recording is the same in both speakers, so quick removal takes out most of the music too. Choose AI removal and add it again.');
+  } else if (d.type === 'mp3') {
+    busy = false; $('mp3').disabled = false; mp3 = d.blob; $('mp3').textContent = 'Save MP3';
+    $('save-note').textContent = `Ready, ${(d.blob.size / 1048576).toFixed(1)} MB`;
+  } else if (d.type === 'error') {
+    console.error(d.message);
+    if (d.during === 'split' && !song.quick) { fail('The AI voice remover couldn’t run on this device, so I used quick removal. For the best result, open this page in Chrome on a computer.'); split(true); }
+    else if (d.during === 'split') { show('work', false); fail('The voice couldn’t be removed from this file. Try another file.'); }
+    else { busy = false; $('mp3').disabled = false; dropMp3(); $('save-note').textContent = 'The MP3 couldn’t be made. Try again.'; }
+  }
+}
+async function open(file) {
+  const me = ++job; fail();
+  if (playing) pause();
+  worker?.terminate(); busy = false;
+  song = null; pos = 0; semi = 0; rate = 1; $('tempo').value = 100; $('vox').value = 0; labels(); mp3 = null;
+  $('vox').disabled = $('mp3').disabled = $('play').disabled = true;
+  if (video.src) { URL.revokeObjectURL(video.src); video.removeAttribute('src'); }
+  show('video', false); show('start', false); show('now', true); show('work', true); show('controls', false);
+  $('name').textContent = file.name.replace(/\.[^.]+$/, ''); $('time').textContent = ''; paintScale();
+  progress('Reading your file…', 0.05);
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    if (!ctx) ctx = new AudioContext({ sampleRate: 44100 });
+    ctx.resume();
+    if (file.size > 600 * 1048576) throw new Error('big');
+    let buf;
+    try { buf = await ctx.decodeAudioData(await file.arrayBuffer()); } catch { throw new Error('format'); }
+    if (me !== job) return;
+    if (buf.duration > 900) throw new Error('long');
+    if (!node) {
+      SignalsmithStretch.moduleUrl = new URL('lib/stretch.js', location.href).href;
+      node = await SignalsmithStretch(ctx, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      node.connect(ctx.destination); await node.setUpdateInterval(0.05, tick); lat = await node.latency();
+    }
+    const L = buf.getChannelData(0).slice(), R = (buf.numberOfChannels > 1 ? buf.getChannelData(1) : L).slice();
+    let same = 0, all = 0; for (let i = 0; i < L.length; i += 50) { same += (L[i] - R[i]) ** 2; all += L[i] ** 2 + R[i] ** 2; }
+    song = { orig: [L, R], inst: null, dur: buf.duration, peaks: peaks(L), key: null, mono: same < all * 1e-4, video: false };
+    buf = null;
+    const s = song; video.src = URL.createObjectURL(file); video.muted = true;
+    video.onloadedmetadata = () => { if (song === s && video.videoWidth) { s.video = true; show('video', true); if (playing) play(); } };
+    await loadMix(); if (me !== job) return;
+    $('seek').max = song.dur; show('controls', true); $('play').disabled = false; paintScale(); draw(); dropMp3();
+    split($('mode-quick').checked);
+  } catch (e) {
+    if (me !== job) return;
+    console.error(e); song = null; show('now', false); show('start', true); paintScale();
+    fail({ big: 'This file is over 600 MB. Try a shorter clip or just the audio.', long: 'This is longer than 15 minutes. Trim it to one song and try again.', format: 'I couldn’t find readable sound in this file. Try an MP4, MP3 or M4A version.' }[e.message] || 'This file couldn’t be opened here. Try another file or browser.');
+  }
+}
+
+/* ---------- controls ---------- */
+function labels() { const v = +$('vox').value; $('vox-out').textContent = v ? v + '%' : 'Off'; $('tempo-out').textContent = $('tempo').value + '%'; }
+$('file').onchange = e => { const f = e.target.files[0]; if (f) open(f); e.target.value = ''; };
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', () => $('drop').classList.remove('over'));
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) open(f); else fail('Links can’t be used here. Add the video or song file itself.'); });
+addEventListener('paste', e => { if (/youtu\.?be/.test(e.clipboardData?.getData('text') || '')) { if (e.target.id === 'yt-url') return; tab(true); $('yt-url').value = e.clipboardData.getData('text').trim(); $('yt-form').requestSubmit(); e.preventDefault(); } });
+$('again').onclick = () => { job++; if (playing) pause(); worker?.terminate(); busy = false; song = null; semi = 0; show('now', false); show('controls', false); show('start', true); fail(); paintScale(); };
+$('play').onclick = () => playing ? pause() : play();
+$('seek').oninput = e => seek(+e.target.value);
+$('up').onclick = () => setSemi(semi + 1);
+$('down').onclick = () => setSemi(semi - 1);
+$('keys').onclick = e => { const b = e.target.closest('button'); if (!b || !song?.key) return; const d = ((b.dataset.n - song.key.tonic) % 12 + 12) % 12; setSemi(d > 6 ? d - 12 : d); };
+$('orig').onchange = e => { song.key = { tonic: e.target.value % 12, minor: +(e.target.value > 11) }; paintScale(); };
+$('tempo').oninput = e => { rate = e.target.value / 100; labels(); node.schedule({ rate }); video.playbackRate = rate; dropMp3(); };
+$('vox').oninput = labels;
+$('vox').onchange = () => { dropMp3(); loadMix(); };
+$('reset').onclick = () => { $('tempo').value = 100; $('tempo').oninput({ target: $('tempo') }); setSemi(0); };
+$('mp3').onclick = async () => {
+  if (!mp3) {
+    busy = true; $('mp3').disabled = true; $('mp3').textContent = 'Making MP3…'; $('save-note').textContent = '';
+    const [L, R] = mixed(); worker.postMessage({ type: 'mp3', L, R, semitones: semi, rate }, [L.buffer, R.buffer]); return;
+  }
+  const a = document.createElement('a'), url = URL.createObjectURL(mp3);
+  a.href = url; a.download = $('name').textContent.replace(/[\\/:*?"<>|]/g, ' ') + ' karaoke.mp3';
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  $('save-note').textContent = 'Saved to your downloads';
+};
+/* While an MP3 is being made, settings are frozen so the file matches what is on screen. */
+new MutationObserver(() => { for (const id of ['tempo', 'reset']) $(id).disabled = busy; $('vox').disabled = busy || !song?.inst; if (busy) $('scale').inert = true; else $('scale').inert = false; }).observe($('mp3'), { attributes: true });
+
+/* ---------- YouTube, through its official embedded player ---------- */
+let yt = null, api = null, a = null, z = null;
+function tab(on) {
+  show('yt', on); show('filepane', !on);
+  $('tab-yt').setAttribute('aria-pressed', on); $('tab-file').setAttribute('aria-pressed', !on);
+  if (on && playing) pause(); if (!on) yt?.pauseVideo?.();
+}
+$('tab-yt').onclick = () => tab(true); $('tab-file').onclick = () => tab(false);
+const ytFail = t => { $('yt-msg').textContent = t || ''; show('yt-msg', !!t); };
+function videoId(text) {
+  try {
+    const u = new URL(/^https?:/.test(text) ? text : 'https://' + text), h = u.hostname.replace(/^(www|m|music)\./, '');
+    const id = h === 'youtu.be' ? u.pathname.slice(1).split('/')[0] : h === 'youtube.com' ? u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/) || [])[1] : '';
+    return /^[\w-]{11}$/.test(id || '') ? id : null;
+  } catch { return null; }
+}
+const loadApi = () => api ||= new Promise((ok, no) => {
+  window.onYouTubeIframeAPIReady = ok;
+  const t = document.createElement('script'); t.src = 'https://www.youtube.com/iframe_api';
+  t.onerror = () => { api = null; no(); }; document.head.append(t);
+});
+function loopText() {
+  $('loop-b').disabled = a === null; $('loop-x').disabled = a === null;
+  $('loop-t').textContent = a === null ? '' : z === null ? 'From ' + fmt(a) : 'Repeating ' + fmt(a) + ' to ' + fmt(z);
+}
+function rates() {
+  document.querySelectorAll('#rates button').forEach(b => b.remove());
+  for (const v of [0.5, 0.75, 1, 1.25, 1.5]) {
+    const b = document.createElement('button'); b.textContent = v + '×'; b.setAttribute('aria-pressed', v === 1);
+    b.onclick = () => yt.setPlaybackRate(v); b.dataset.v = v; $('rates').append(b);
+  }
+}
+$('yt-form').onsubmit = async e => {
+  e.preventDefault(); ytFail();
+  const id = videoId($('yt-url').value.trim());
+  if (!id) return ytFail('That doesn’t look like a YouTube video link. Copy it from YouTube’s Share button.');
+  a = z = null; loopText(); show('frame', true);
+  try { await loadApi(); } catch { show('frame', false); return ytFail('YouTube couldn’t be reached. Check your connection and try again.'); }
+  if (yt?.loadVideoById) return yt.loadVideoById(id);
+  yt = new YT.Player('player', { videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin }, events: {
+    onReady: () => { rates(); show('yt-tools', true); yt.playVideo(); },
+    onPlaybackRateChange: v => document.querySelectorAll('#rates button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === v.data)),
+    onError: v => ytFail(v.data === 101 || v.data === 150 ? 'The owner doesn’t allow this video on other sites. Try another version.' : v.data === 153 ? 'YouTube needs this page to be opened from its website, not as a file.' : 'This video can’t be played. It may be private or removed.')
+  } });
+};
+$('yt-find').onsubmit = e => { e.preventDefault(); const q = $('yt-q').value.trim(); if (q) window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(q + ' karaoke'), '_blank', 'noopener'); };
+$('loop-a').onclick = () => { a = yt.getCurrentTime(); z = null; loopText(); };
+$('loop-b').onclick = () => { const t = yt.getCurrentTime(); if (t > a + 0.5) { z = t; yt.seekTo(a, true); loopText(); } else $('loop-t').textContent = 'The end must come after the start'; };
+$('loop-x').onclick = () => { a = z = null; loopText(); };
+setInterval(() => { if (z !== null && yt?.getPlayerState?.() === 1) { const t = yt.getCurrentTime(); if (t >= z || t < a - 1) yt.seekTo(a, true); } }, 150);
+labels(); paintScale();
+}
+</script></body></html>
